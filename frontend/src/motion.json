@@ -1,0 +1,7 @@
+{
+  "source": "HyperFrames / staggered-fade-up",
+  "direction": "up",
+  "distance": "standard",
+  "duration": 520,
+  "stagger": 70
+}
