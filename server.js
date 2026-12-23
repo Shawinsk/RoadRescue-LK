@@ -78,6 +78,23 @@ if (!hasCallsEnabledColumn) {
   `);
 }
 
+// Backfill open jobs using the agreed fee and original rate.
+db.exec(`UPDATE bookings SET commission = CAST((price * rate + 5000) / 10000 AS INTEGER)
+         WHERE status IN ('Confirmed','Dispatched') AND commission IS NULL`);
+
+function saveCertificate(id, encoded) {
+  if (encoded == null) return;
+  assertValid(typeof encoded === 'string' && encoded.length <= 2796204, 'Maximum certificate size is 2 MB');
+  const bytes = Buffer.from(encoded, 'base64');
+  const header = bytes.subarray(0, 8).toString('hex');
+  const extension = header.startsWith('255044462d') ? 'pdf'
+    : header.startsWith('ffd8ff') ? 'jpg'
+    : header === '89504e470d0a1a0a' ? 'png' : null;
+  assertValid(extension && bytes.length <= 2097152 && bytes.toString('base64') === encoded,
+    'Upload a PDF, JPG or PNG up to 2 MB');
+  execute('INSERT OR REPLACE INTO certificates VALUES (?, ?, ?)', id, extension, bytes);
+}
+
 const getActiveServices = () =>
   queryAll('SELECT name FROM categories WHERE active = 1').map(row => row.name);
 
@@ -123,6 +140,7 @@ const BOOKING_JOIN_SQL = `
   SELECT
     b.*,
     p.name AS garage,
+    CASE WHEN p.phone NOT LIKE '00%' THEN p.phone END AS dispatchPhone,
     CASE WHEN p.active AND p.callsEnabled THEN p.phone END AS providerPhone,
     p.demo,
     r.stars
@@ -367,6 +385,7 @@ function handleApi(path, body, req, res) {
       readString(body.registration, 150, 0)
     );
 
+    saveCertificate(result.lastInsertRowid, body.certificate);
     writeAuditLog('Application', result.lastInsertRowid);
     return {};
   }
@@ -448,6 +467,13 @@ function handleApi(path, body, req, res) {
 
   assertValid(isAdmin, 'Sign in to continue', 401);
 
+  if (path === '/certificate') {
+    const file = queryOne('SELECT * FROM certificates WHERE provider = ?', body.id);
+    assertValid(file, 'Certificate unavailable', 404);
+    writeAuditLog('Certificate download', file.provider);
+    return { extension: file.extension, data: Buffer.from(file.document).toString('base64') };
+  }
+
   if (path === '/settle') {
     assertValid(['Collected', 'Waived'].includes(body.status));
     const reference = readString(body.reference, 100);
@@ -503,7 +529,7 @@ function handleApi(path, body, req, res) {
       pending: queryAll("SELECT id, service, status FROM bookings WHERE status = 'Pending' ORDER BY id"),
       categories: queryAll('SELECT * FROM categories'),
       logs: queryAll('SELECT * FROM audit ORDER BY id DESC'),
-      providers: queryAll('SELECT * FROM providers ORDER BY id DESC'),
+      providers: queryAll('SELECT p.*, c.extension AS certificateType FROM providers p LEFT JOIN certificates c ON c.provider = p.id ORDER BY p.id DESC'),
       rate: queryOne('SELECT rate FROM settings').rate,
       rows: fetchBookingsReport(body).map(({ token, ...row }) => row)
     };
@@ -540,10 +566,13 @@ function handleApi(path, body, req, res) {
       existing?.demo && !callsEnabled && /^000000000[0-9]$/.test(existing.phone);
     const hasValidProof =
       /^(BR|Call): .+/.test(proof) ||
-      (existing?.demo && !callsEnabled && proof === 'Sample verification');
+      (isDemoPlaceholder && !body.phone && proof === 'Sample verification');
     assertValid(!body.active || hasValidProof, 'Record BR or call verification first');
 
     const phone = isDemoPlaceholder && !body.phone ? existing.phone : readPhone(body.phone);
+    if (existing && existing.phone !== phone && existing.proof.startsWith('Call:') && proof === existing.proof) {
+      assertValid(false, 'Update the call record for this number or clear it and mark the provider pending');
+    }
     const values = [
       readString(body.name),
       phone,
@@ -573,7 +602,7 @@ function handleApi(path, body, req, res) {
     assertValid(
       ['Approved', 'Pending', 'Rejected', 'Suspended'].includes(verificationState) &&
         (!body.active || verificationState === 'Approved') &&
-        (verificationState !== 'Approved' || proof),
+        (verificationState !== 'Approved' || hasValidProof),
       'Check verification and active status'
     );
 
@@ -585,6 +614,7 @@ function handleApi(path, body, req, res) {
       providerId
     );
 
+    saveCertificate(providerId, body.certificate);
     writeAuditLog(
       `Provider ${providerId}`,
       `${verificationState}${body.active ? ' / Active' : ' / Inactive'}`
@@ -615,10 +645,9 @@ function handleApi(path, body, req, res) {
       assertValid(provider.active, 'Provider inactive');
       price = Math.round(readNumber(body.price, 1, 10000000) * 100);
       rate = queryOne('SELECT rate FROM settings').rate;
-    }
-
-    if (nextStatus === 'Completed') {
       commission = Math.round((price * rate) / 10000);
+    } else if (nextStatus === 'Cancelled') {
+      commission = null;
     }
 
     execute(
@@ -694,7 +723,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    "default-src 'self'; img-src 'self' https://tile.openstreetmap.org; frame-src https://www.google.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
   );
 
   try {
@@ -734,11 +763,16 @@ const server = createServer(async (req, res) => {
     req.setEncoding('utf8');
     for await (const chunk of req) {
       rawBody += chunk;
-      assertValid(rawBody.length < 12000);
+      const allowsUpload = ['/register', '/provider'].includes(req.url);
+      assertValid(rawBody.length < (allowsUpload ? 2810000 : 12000), 'Request too large', 413);
     }
 
     const payload = JSON.parse(rawBody);
     assertValid(payload && typeof payload === 'object');
+    if (rawBody.length >= 12000) {
+      const { certificate, ...fields } = payload;
+      assertValid(JSON.stringify(fields).length < 12000, 'Form too large', 413);
+    }
 
     db.exec('BEGIN IMMEDIATE');
     try {

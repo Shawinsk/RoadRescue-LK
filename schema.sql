@@ -79,3 +79,9 @@ CREATE TABLE IF NOT EXISTS categories (
 
 CREATE INDEX IF NOT EXISTS by_date ON bookings (created);
 CREATE INDEX IF NOT EXISTS by_booking ON events (booking);
+
+CREATE TABLE IF NOT EXISTS certificates (
+  provider INTEGER PRIMARY KEY REFERENCES providers(id),
+  extension TEXT NOT NULL CHECK(extension IN ('pdf','jpg','png')),
+  document BLOB NOT NULL CHECK(length(document) BETWEEN 1 AND 2097152)
+);

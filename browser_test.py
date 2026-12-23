@@ -28,7 +28,8 @@ def main():
             page.route(
                 "https://tile.openstreetmap.org/**", lambda route: route.abort()
             )
-            page.set_default_timeout(3500)
+            page.set_default_timeout(10000)
+            page.route("https://www.google.com/maps**", lambda route: route.abort())
 
             page_errors = []
             page.on("pageerror", lambda err: page_errors.append(str(err)))
@@ -43,6 +44,8 @@ def main():
                 page.get_by_text(label, exact=True).first.wait_for()
 
             def capture(name):
+                if os.getenv("RR_SKIP_EXPORT"):
+                    return
                 page.wait_for_timeout(900)
                 page.screenshot(path=f"screens/{name}.png")
                 if name != "dispatch":
@@ -101,6 +104,13 @@ def main():
             fill_field("phone", "0710000000")
             fill_field("lat", "7.485")
             fill_field("lng", "80.36")
+            click_text("Preview pin")
+            assert "7.485,80.36" in page.locator("iframe").get_attribute("src")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            certificate = b"%PDF-1.4" + b"0" * 15000
+            page.locator("[name=certificate]").set_input_files(
+                {"name": "test.pdf", "mimeType": "application/pdf", "buffer": certificate}
+            )
             fill_field("city", "Kurunegala")
             fill_field("contactName", "Demo")
             page.locator("[name=services]").first.check()
@@ -118,11 +128,20 @@ def main():
 
             click_text("Pending approvals")
             click_text("Review")
+            with page.expect_download() as br:
+                click_text("Download BR certificate")
+            assert br.value.path().read_bytes() == certificate
+            page.check("[name=callsEnabled]")
             page.select_option("[name=verification]", label="Approved")
             fill_field("proof", "Call: checked")
             page.check("[name=active]")
             click_text("Save provider")
             wait_for_text("No records match this view.")
+
+            page.goto(base_url)
+            click_text("Demo Tyres")
+            page.locator('a[href="tel:0710000000"]').first.wait_for()
+            page.locator('a[href="https://wa.me/94710000000"]').first.wait_for()
 
             # Dispatch
             page.goto(f"{base_url}/admin/bookings")
@@ -133,6 +152,12 @@ def main():
                     capture("dispatch")
                 click_text(f"Mark {step}")
                 page.locator(f"td .{step}").wait_for()
+
+                if step == "Confirmed":
+                    click_text("Commissions")
+                    page.locator("td .Due").wait_for()
+                    assert not page.get_by_text("Settle", exact=True).count()
+                    page.goto(f"{base_url}/admin/bookings")
 
             # Commissions
             click_text("Commissions")

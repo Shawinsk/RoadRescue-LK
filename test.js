@@ -108,6 +108,24 @@ test('Stage 01 end-to-end API', async t => {
     await post('provider', provider);
   });
 
+  await t.test('BR upload is validated, private and retained across edits', async () => {
+    const application = { ...provider, name: 'BR garage', city: 'Kandy', contactName: 'Owner', registration: '123' };
+    const certificate = Buffer.from('%PDF-1.4 demo').toString('base64');
+    await post('register', { ...application, certificate: 'YWJj' }, 400);
+    await post('register', { ...application, certificate });
+    const entry = (await post('desk', dateRange)).providers[0];
+    assert.equal(entry.active, 0);
+    assert.equal(entry.certificateType, 'pdf');
+    assert.equal(entry.certificate, undefined);
+    await post('provider', { ...application, id: entry.id, proof: 'BR: 123' });
+    assert.equal((await post('certificate', { id: entry.id })).data, certificate);
+    const cookie = sessionCookie;
+    sessionCookie = '';
+    await post('certificate', { id: entry.id }, 401);
+    sessionCookie = cookie;
+    await post('provider', { ...application, id: entry.id, active: false });
+  });
+
   const bookingPayload = {
     ...searchPoint,
     provider: provider.id,
@@ -129,6 +147,8 @@ test('Stage 01 end-to-end API', async t => {
     await transitionTo('Completed', {}, 409);
     await transitionTo('Contacted', { contact: 'Call' });
     await transitionTo('Confirmed', { price: 2500 });
+    assert.equal((await post('desk', dateRange)).rows[0].commission, 25000);
+    await post('settle', { id: bookingId, status: 'Collected', reference: 'early' }, 400);
     await post('rate', { rate: 15 });
     await transitionTo('Dispatched');
     await transitionTo('Completed');
@@ -136,6 +156,8 @@ test('Stage 01 end-to-end API', async t => {
 
     const tracked = await post('track', { token });
     assert.equal(tracked.events.length, 5);
+    assert.equal(tracked.dispatchPhone, undefined);
+    assert.equal((await post('desk', dateRange)).rows[0].dispatchPhone, provider.phone);
   });
 
   await t.test('single verified rating', async () => {
@@ -148,6 +170,9 @@ test('Stage 01 end-to-end API', async t => {
 
   await t.test('rate snapshot, cancellation and date filtering', async () => {
     const cancelledBooking = await post('book', bookingPayload);
+    await post('change', { id: cancelledBooking.id, status: 'Contacted', contact: 'Message' });
+    await post('change', { id: cancelledBooking.id, status: 'Confirmed', price: 2000 });
+    assert.equal((await post('desk', dateRange)).rows[0].commission, 30000);
     await post('change', { id: cancelledBooking.id, status: 'Cancelled' });
 
     const rows = (await post('desk', dateRange)).rows;

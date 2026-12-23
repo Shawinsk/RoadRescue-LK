@@ -183,6 +183,20 @@ export function Form({ save, children, submit = 'Save', className = '' }) {
     setErrorMessage('');
 
     try {
+      const file = formData.get('certificate');
+      if (file instanceof File) {
+        formData.delete('certificate');
+        if (file.name) {
+          if (!file.size || file.size > 2097152) throw Error('Choose a non-empty file up to 2 MB.');
+          const encoded = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = () => reject(Error('Could not read certificate.'));
+            reader.readAsDataURL(file);
+          });
+          formData.set('certificate', encoded);
+        }
+      }
       await save(Object.fromEntries(formData), formData);
     } catch (err) {
       setErrorMessage(err.message);
@@ -231,6 +245,61 @@ export function Coords({ p }) {
   );
 }
 
+function WorkshopPin({ p }) {
+  const [lat, setLat] = useState(p.lat ?? '');
+  const [lng, setLng] = useState(p.lng ?? '');
+  const [preview, setPreview] = useState(false);
+  const valid = lat >= 5.8 && lat <= 9.95 && lng >= 79.4 && lng <= 82.1;
+
+  function pastePin(event) {
+    const input = event.clipboardData.getData('text').trim().replace(/%2C/ig, ',');
+    const pair = input.match(/!3d([\d.]+)!4d([\d.]+)/) ||
+      input.match(/(?:^|[?&](?:q|query)=)([\d.]+),\s*([\d.]+)(?:$|&)/);
+    if (!pair) return;
+    event.preventDefault();
+    setLat(pair[1]);
+    setLng(pair[2]);
+    setPreview(false);
+  }
+
+  return (
+    <div className="workshop-pin">
+      <strong>Workshop location</strong>
+      <small>Right-click the pin in Google Maps. Copy both coordinates and paste into Latitude.</small>
+      <div className="pair">
+        <label>Latitude<input required name="lat" type="number" min="5.8" max="9.95" step="any"
+          value={lat} onPaste={pastePin} onChange={e => { setLat(e.target.value); setPreview(false); }} /></label>
+        <label>Longitude<input required name="lng" type="number" min="79.4" max="82.1" step="any"
+          value={lng} onChange={e => { setLng(e.target.value); setPreview(false); }} /></label>
+      </div>
+      <div className="flex">
+        <a target="_blank" rel="noreferrer" href={valid
+          ? 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng
+          : 'https://www.google.com/maps'}>Open Google Maps</a>
+        <button type="button" className="light" disabled={!valid} onClick={() => setPreview(!preview)}>
+          {preview ? 'Hide preview' : 'Preview pin'}
+        </button>
+      </div>
+      {valid && preview && <iframe title="Workshop on Google Maps" referrerPolicy="no-referrer"
+        src={'https://www.google.com/maps?q=' + lat + ',' + lng + '&z=17&output=embed'} />}
+    </div>
+  );
+}
+
+async function downloadCertificate(id) {
+  try {
+    const { data, extension } = await api('certificate', { id });
+    const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    link.download = 'BR-' + id + '.' + extension;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
 export function ProviderFields({ p = {}, services, contactControls }) {
   const selectedServices = p.services ? p.services.split('|') : [];
 
@@ -239,8 +308,16 @@ export function ProviderFields({ p = {}, services, contactControls }) {
       <Field label="Business name" name="name" value={p.name} />
       {contactControls || <Field label="Phone" name="phone" type="tel" value={p.phone} />}
       <Field label="Town" name="city" value={p.city} />
-      <Coords p={p} />
-      <small>Use the workshop coordinates from Google Maps.</small>
+      <WorkshopPin p={p} />
+      <div className="br-upload">
+        {p.certificateType && <button className="light" type="button" onClick={() => downloadCertificate(p.id)}>
+          Download BR certificate
+        </button>}
+        <label>{p.certificateType ? 'Replace BR certificate' : 'BR certificate (optional)'}
+          <input type="file" name="certificate" accept=".jpg,.jpeg,.png,.pdf" />
+        </label>
+        <small>PDF, JPG or PNG up to 2 MB. Only admins can download this document.</small>
+      </div>
       <fieldset>
         <legend>Services</legend>
         {services.map(service => (

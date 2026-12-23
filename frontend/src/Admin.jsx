@@ -140,7 +140,7 @@ function ProviderEditor({ p, d, save }) {
   const [callsEnabled, setCallsEnabled] = useState(Boolean(p.callsEnabled ?? true));
   const isPlaceholderPhone = p.demo && /^000000000[0-9]$/.test(p.phone);
   const categoryNames = d.categories.map(category => category.name);
-  const needsRealVerification = callsEnabled && p.proof === 'Sample verification';
+  const needsRealVerification = p.proof === 'Sample verification';
 
   return (
     <Form
@@ -190,7 +190,7 @@ function ProviderEditor({ p, d, save }) {
             </small>
             {needsRealVerification && (
               <small>
-                Replace Sample verification below with a Call: or BR: record after checking the
+                To add a number, replace Sample verification with a Call: or BR: record after checking the
                 business.
               </small>
             )}
@@ -310,10 +310,13 @@ function DispatchDrawer({ r, rate, save }) {
     <>
       <h3>{r.garage}</h3>
       <p>
-        {!r.providerPhone ? (
-          'Customer calls disabled'
+        {!r.dispatchPhone ? (
+          'Provider number unavailable'
         ) : (
-          <a href={'tel:' + r.providerPhone}>{r.providerPhone}</a>
+          <>
+            <a href={'tel:' + r.dispatchPhone}>{r.dispatchPhone}</a>{' '}
+            <a href={'https://wa.me/94' + r.dispatchPhone.slice(1)} target="_blank" rel="noreferrer">WhatsApp</a>
+          </>
         )}{' '}
         · {r.vehicle} · {r.service}
       </p>
@@ -322,6 +325,7 @@ function DispatchDrawer({ r, rate, save }) {
       </p>
       <p>{r.note}</p>
       <Badge>{r.status}</Badge>
+      {r.commission != null && <p>Commission ({ledgerStatus(r)}) � {money(r.commission)}</p>}
 
       {nextStep && (
         <Form
@@ -370,6 +374,8 @@ function DispatchDrawer({ r, rate, save }) {
   );
 }
 
+const ledgerStatus = row => row.status === 'Completed' ? row.settlement : 'Due';
+
 function RecordsView({ d, page, edit }) {
   const isLedger = page === 'commissions';
   const isReport = page === 'reports';
@@ -382,8 +388,8 @@ function RecordsView({ d, page, edit }) {
   const [serviceFilter, setServiceFilter] = useState('');
 
   const filteredRows = d.rows.filter(row => {
-    const matchesLedger = !isLedger || row.status === 'Completed';
-    const currentStatus = isLedger ? row.settlement : row.status;
+    const matchesLedger = !isLedger || row.commission != null;
+    const currentStatus = isLedger ? ledgerStatus(row) : row.status;
     const matchesStatus = statusFilter === 'All' || statusFilter === currentStatus;
     const matchesProvider = !providerFilter || row.provider == providerFilter;
     const matchesService = !serviceFilter || row.service === serviceFilter;
@@ -421,7 +427,7 @@ function RecordsView({ d, page, edit }) {
   }
   const peakDailyCount = Math.max(1, ...Object.values(bookingsByDay));
   const statusOptions = isLedger
-    ? ['All', 'Unpaid', 'Collected', 'Waived']
+    ? ['All', 'Due', 'Unpaid', 'Collected', 'Waived']
     : ['All', ...Object.keys(NEXT_STATUS), 'Completed', 'Cancelled'];
 
   return (
@@ -462,11 +468,12 @@ function RecordsView({ d, page, edit }) {
 
       {isLedger ? (
         <>
+          <p>Commission is due at confirmation. Completed jobs can be settled. Cancelled jobs are excluded.</p>
           <StatsGrid
-            items={['Unpaid', 'Collected', 'Waived'].map(label => [
+            items={['Due', 'Unpaid', 'Collected', 'Waived'].map(label => [
               label,
               sumColumn(
-                filteredRows.filter(row => row.settlement === label),
+                filteredRows.filter(row => ledgerStatus(row) === label),
                 'commission'
               ),
               null,
@@ -474,19 +481,19 @@ function RecordsView({ d, page, edit }) {
             ])}
           />
           <DataTable
-            head="Code|Provider|Completed|Gross|Rate|Commission|Status|Receipt"
+            head="Code|Provider|Job|Gross|Rate|Commission|Status|Receipt"
             rows={filteredRows.map(row => [
               code(row.id),
               row.garage,
-              time(row.finished),
+              row.finished ? time(row.finished) : row.status,
               money(row.price),
               `${row.rate / 100}%`,
               money(row.commission),
-              <Badge>{row.settlement}</Badge>,
-              row.settlement === 'Unpaid' ? (
+              <Badge>{ledgerStatus(row)}</Badge>,
+              ledgerStatus(row) === 'Unpaid' ? (
                 <button onClick={() => edit(row)}>Settle</button>
               ) : (
-                row.receipt
+                row.receipt || 'Awaiting completion'
               )
             ])}
           />
@@ -498,6 +505,7 @@ function RecordsView({ d, page, edit }) {
               ['Bookings', filteredRows.length],
               ['Completed', completedRows.length],
               ['Gross', sumColumn(completedRows, 'price'), null, money],
+              ['Due', sumColumn(filteredRows.filter(row => row.commission != null && !row.finished), 'commission'), null, money],
               ['Earned', sumColumn(completedRows, 'commission'), null, money],
               [
                 'Rating',
@@ -805,7 +813,7 @@ export default function Admin({ path, url, cfg, reload }) {
                       desk.rows.filter(row => row.status === 'Completed').length,
                       `${bookingsUrl}?status=Completed`
                     ],
-                    ['Commission', sumColumn(desk.rows, 'commission'), '/admin/commissions', money]
+                    ['Earned commission', sumColumn(desk.rows.filter(row => row.status === 'Completed'), 'commission'), '/admin/commissions', money]
                   ]}
                 />
 

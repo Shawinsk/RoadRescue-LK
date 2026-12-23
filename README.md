@@ -4,7 +4,7 @@ This standalone Stage 01 project implements the five public and eight admin rout
 
 ## Run the supplied build
 
-1. Extract the full ZIP and open RoadRescue-React. Use Node.js 24 or newer.
+1. Extract the full ZIP and open RoadRescue-LK. Use Node.js 24 or newer.
 2. Double-click start.cmd or run npm start. No package download is needed to run this build.
 3. Open http://127.0.0.1:3200 and leave the terminal open. Use the password in that terminal for Admin. Keep the password off screen when presenting.
 4. Use fictitious data. The six garages, their initial ratings and verification records are samples. No actual service is dispatched. Stop with Ctrl+C.
@@ -28,8 +28,16 @@ Run npm install once with npm registry access. Run npm run build after edits. Fo
 1. Start at /. Set Kurunegala manually. Choose Battery. Compare Nearest and Best match. Search scores use 60% proximity and 40% adjusted review rating. Point to the same numbered provider on the map and in the list.
 2. Open /providers/:id using Book online. Submit a sample request. Save its private /track/:token URL. The tracker checks the server every ten seconds. /track can also find it with the reference and the same phone number.
 3. Open /register-provider and submit a fictitious garage. Sign in at /admin/login. In /admin/providers find Pending, review the map and contact evidence, then select Approved, enter a verification record such as “Call: demo check completed” and activate. A public submission alone cannot activate a garage.
-4. In /admin/bookings open Manage. Record manual contact, confirm an agreed price of LKR 2,500, dispatch and complete. At a provisional 10% the preview is LKR 250 in commission and LKR 2,250 net. Check /admin/commissions for the receipt workflow. Return to the customer tab and submit one rating.
+4. In /admin/bookings open Manage. Record manual contact, confirm an agreed price of LKR 2,500, dispatch and complete. At the default 10% the preview is LKR 250 in commission and LKR 2,250 net. Check /admin/commissions for the receipt workflow. Return to the customer tab and submit one rating.
 5. Export /admin/reports for today's booking dates. Review /admin/audit-logs and /admin/settings. Explain that settings affect future confirmations. Booking dates use Sri Lanka time. Settlements use the same creation-date filter. A waiver is recorded separately from the earned amount.
+
+## Provider setup and commissions
+
+- Under Admin > Providers, choose Edit phone or Add provider. Enter a Sri Lankan number. Enable customer calls and WhatsApp only for numbers approved for publication. Record the BR or call check, approve the provider and mark it active. Dispatch staff can reach the provider even when public calls are off.
+- Paste a Google Maps coordinate pair into Latitude or enter both coordinates manually. Preview pin sends the coordinates to Google Maps on demand. Check the pin against the workshop before approving.
+- Registration and admin editing accept an optional PDF, JPEG or PNG up to 2 MB. The local database stores the certificate. Admins can download it under Review. File signature checks do not scan for malware. Use test documents here.
+- Confirmation fixes the rate and creates a Due amount. Cancellation clears it. Completion moves the amount into earned commission and permits collection or waiver. Existing open bookings are backfilled at startup.
+- After cloning, run npm ci and npm run build before starting. Generated builds and local data are excluded from Git.
 
 ## Video hero edition
 
