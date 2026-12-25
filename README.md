@@ -1,17 +1,17 @@
 <div align="center">
 
-<!-- Animated Header Banner -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f1715,50:151918,100:254f49&height=220&section=header&text=RoadRescue%20LK&fontSize=58&fontColor=ffca32&fontAlignY=38&desc=Emergency%20Roadside%20Assistance%20%26%20Verified%20Dispatch&descSize=18&descColor=f6f7f4&descAlignY=60&animation=fadeIn" alt="RoadRescue LK Banner" width="100%" />
+<!-- Logo & Title -->
+<img src="frontend/public/rescue.svg" alt="RoadRescue LK Logo" width="88" height="88" />
 
-<!-- Theme-Aware Animated Typing Subtitle -->
-<a href="#overview">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=19&duration=2800&pause=1100&color=FFCA32&center=true&vCenter=true&width=760&height=40&lines=Location-Aware+Roadside+Assistance+for+Sri+Lanka;Smart+Ranking+%E2%80%A2+60%25+Proximity+%2B+40%25+Rating;Live+10s+Guest+Tracking+%26+BR+Verification;Rate-Locked+Commission+Dispatch+%26+CSV+Reports" />
-    <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=19&duration=2800&pause=1100&color=151918&center=true&vCenter=true&width=760&height=40&lines=Location-Aware+Roadside+Assistance+for+Sri+Lanka;Smart+Ranking+%E2%80%A2+60%25+Proximity+%2B+40%25+Rating;Live+10s+Guest+Tracking+%26+BR+Verification;Rate-Locked+Commission+Dispatch+%26+CSV+Reports" alt="Animated project highlights" />
-  </picture>
-</a>
+<h1>RoadRescue LK</h1>
 
-<br /><br />
+<p><strong>Emergency Roadside Assistance &amp; Verified Dispatch Platform</strong></p>
+
+<p>
+  <sub>Location-aware garage ranking • Live 10s guest tracking • BR verification • Rate-locked commission dispatch</sub>
+</p>
+
+<br />
 
 <!-- Status & Tech Badges -->
 [![Node.js](https://img.shields.io/badge/Node.js-24%2B-151918?style=for-the-badge&logo=node.js&logoColor=4ade80)](https://nodejs.org/)
@@ -314,6 +314,7 @@ This Stage 01 build intentionally binds to `127.0.0.1` for local classroom/demo 
 - **License Notices:** Third-party React, React DOM, Scheduler, and Three.js license texts live in `licenses/`.
 
 <div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:254f49,50:151918,100:0f1715&height=110&section=footer" alt="" width="100%" />
+  <img src="frontend/public/rescue.svg" alt="RoadRescue LK" width="28" height="28" />
+  <br />
   <sub>Built with precision for Sri Lankan roadside rescue workflows — <strong>RoadRescue LK</strong></sub>
 </div>
